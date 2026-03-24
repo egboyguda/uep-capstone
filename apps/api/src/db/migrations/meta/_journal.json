@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1772273478393,
+      "tag": "0000_condemned_vapor",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1772286830968,
+      "tag": "0001_opposite_nighthawk",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1772287187954,
+      "tag": "0002_melodic_professor_monster",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1773730299223,
+      "tag": "0003_true_puff_adder",
+      "breakpoints": true
+    }
+  ]
+}

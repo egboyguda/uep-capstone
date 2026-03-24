@@ -1,0 +1,1 @@
+ALTER TABLE `users` MODIFY COLUMN `role` enum('instructor','coordinator','vice_dean','dean','vpaa','registrar','student','super_admin') NOT NULL;

@@ -1,0 +1,34 @@
+[
+  {
+    "id": 5,
+    "courseCode": "CS101",
+    "name": "Introduction to Computing",
+    "units": 3,
+    "instructorId": null,
+    "isProposed": false
+  },
+  {
+    "id": 6,
+    "courseCode": "CS102",
+    "name": "Computer Programming 1",
+    "units": 3,
+    "instructorId": null,
+    "isProposed": false
+  },
+  {
+    "id": 7,
+    "courseCode": "CS103",
+    "name": "Computer Programming 2",
+    "units": 3,
+    "instructorId": null,
+    "isProposed": false
+  },
+  {
+    "id": 8,
+    "courseCode": "CS201",
+    "name": "Data Structures and Algorithms",
+    "units": 3,
+    "instructorId": null,
+    "isProposed": false
+  }
+]

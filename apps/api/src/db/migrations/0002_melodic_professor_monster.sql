@@ -1,0 +1,2 @@
+ALTER TABLE `subjects` ADD `instructor_id` int;--> statement-breakpoint
+ALTER TABLE `subjects` ADD CONSTRAINT `subjects_instructor_id_users_id_fk` FOREIGN KEY (`instructor_id`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;

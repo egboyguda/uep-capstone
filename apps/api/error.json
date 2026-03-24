@@ -1,0 +1,6 @@
+Error: Failed query: delete from `grade_change_requests`
+params: 
+    at MySql2PreparedQuery.queryWithCache (C:\Users\egboy\OneDrive\Desktop\PROJECT\capstone\node_modules\src\mysql-core\session.ts:79:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async MySql2PreparedQuery.execute (C:\Users\egboy\OneDrive\Desktop\PROJECT\capstone\node_modules\src\mysql2\session.ts:100:16)
+    at async seed (C:\Users\egboy\OneDrive\Desktop\PROJECT\capstone\apps\api\src\db\seed.ts:27:5)
