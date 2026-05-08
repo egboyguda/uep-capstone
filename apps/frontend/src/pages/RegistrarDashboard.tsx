@@ -162,78 +162,13 @@ export const RegistrarEnrollStudent: React.FC = () => {
 };
 
 export const RegistrarManageCourse: React.FC = () => {
-    const [loading, setLoading] = useState(false);
-    const [subjects, setSubjects] = React.useState<any[]>([]);
-    const [selectedSubject, setSelectedSubject] = useState<any>(null);
-
-    React.useEffect(() => {
-        const fetchSubjects = async () => {
-            try {
-                const res = await api.get('/courses');
-                setSubjects((res.data || []).map((s: any) => ({
-                    value: s.id,
-                    label: `${s.courseCode} - ${s.descriptiveTitle}`
-                })));
-            } catch (error) {
-                console.error("Failed to fetch subjects", error);
-            }
-        };
-        fetchSubjects();
-    }, []);
-
     return (
         <div className="space-y-6">
-            <h1 className="text-2xl font-bold text-gray-900">Manage Course Prospectus</h1>
+            <h1 className="text-2xl font-bold text-gray-900">Manage Courses</h1>
             <div className="bg-white shadow rounded-lg p-6">
-                <p className="text-sm text-gray-600 mb-4">Assign subjects to specific programs/courses.</p>
-                <form
-                    className="space-y-4"
-                    onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (!selectedSubject) {
-                            alert("Please select a subject.");
-                            return;
-                        }
-
-                        const target = e.target as typeof e.target & {
-                            programName: { value: string };
-                        };
-                        try {
-                            setLoading(true);
-                            await api.post('/courses/prospectus', {
-                                programName: target.programName.value,
-                                subjectId: selectedSubject.value
-                            });
-                            alert('Added to prospectus successfully!');
-                            (e.target as HTMLFormElement).reset();
-                            setSelectedSubject(null);
-                        } catch (error: any) {
-                            alert(error.response?.data?.message || 'Failed to add prospectus');
-                        } finally {
-                            setLoading(false);
-                        }
-                    }}
-                >
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Course / Program Name (e.g. BSIT)</label>
-                            <input name="programName" type="text" required className="mt-1 block w-full rounded-md border-gray-300 border p-2 text-sm" />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Subject</label>
-                            <Select
-                                value={selectedSubject}
-                                onChange={setSelectedSubject}
-                                options={subjects}
-                                placeholder="Search subject..."
-                                isClearable
-                            />
-                        </div>
-                    </div>
-                    <button type="submit" disabled={loading} className="mt-4 w-full sm:w-auto inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-50">
-                        {loading ? 'Applying...' : 'Add to Prospectus'}
-                    </button>
-                </form>
+                <p className="text-sm text-gray-600">
+                    Course mapping management has been removed. Use curriculum and class assignment tools for subject offerings.
+                </p>
             </div>
         </div>
     );

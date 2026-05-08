@@ -173,16 +173,6 @@ export const AdminTracking: React.FC = () => {
                                                     <div key={i} className="px-4 py-3 bg-gray-50 rounded-lg border border-gray-100 flex flex-col">
                                                         <span className="text-sm font-bold text-gray-900">{s.courseCode}</span>
                                                         <span className="text-xs text-gray-500">{s.name}</span>
-                                                        {s.prerequisites && s.prerequisites.length > 0 && (
-                                                            <div className="mt-2 pt-2 border-t border-gray-200 flex flex-wrap gap-1 items-center">
-                                                                <span className="text-[10px] font-bold text-orange-600 uppercase">Requires:</span>
-                                                                {s.prerequisites.map((pReq: any, pIndex: number) => (
-                                                                    <span key={pIndex} className="text-[10px] font-medium bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded">
-                                                                        {pReq.courseCode}
-                                                                    </span>
-                                                                ))}
-                                                            </div>
-                                                        )}
                                                     </div>
                                                 ))}
                                                 {!detailedStudent.progress.remainingList?.length && <p className="text-xs text-gray-400 text-center mt-6">No remaining subjects!</p>}
@@ -193,7 +183,7 @@ export const AdminTracking: React.FC = () => {
                             ) : (
                                 <div className="bg-white shadow-sm border border-gray-100 rounded-2xl p-12 text-center h-[700px] flex flex-col justify-center items-center">
                                     <h3 className="text-lg font-bold text-gray-900">Tracking Unavailable</h3>
-                                    <p className="text-gray-500 text-sm mt-2">This student does not have any trackable prospectus data. They may not be properly enrolled in a course.</p>
+                                    <p className="text-gray-500 text-sm mt-2">This student does not have any trackable progress data. They may not be properly enrolled in a course.</p>
                                 </div>
                             )}
                         </>

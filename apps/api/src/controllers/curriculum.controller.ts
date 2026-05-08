@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { db } from '../db';
-import { coursesTable, subjectsTable, prerequisitesTable } from '../db/schema';
+import { coursesTable, subjectsTable } from '../db/schema';
 import { eq } from 'drizzle-orm';
 
 // --- COURSES ---
@@ -101,10 +101,6 @@ export const updateSubject = async (req: Request, res: Response) => {
 export const deleteSubject = async (req: Request, res: Response) => {
     try {
         const { id } = req.params;
-        // Need to delete prerequisites reliant on this subject first
-        await db.delete(prerequisitesTable).where(eq(prerequisitesTable.subjectId, parseInt(id as string)));
-        await db.delete(prerequisitesTable).where(eq(prerequisitesTable.prerequisiteId, parseInt(id as string)));
-        
         await db.delete(subjectsTable).where(eq(subjectsTable.id, parseInt(id as string)));
         res.status(200).json({ message: 'Subject deleted' });
     } catch (error) {
@@ -112,63 +108,4 @@ export const deleteSubject = async (req: Request, res: Response) => {
         res.status(500).json({ message: 'Internal server error' });
     }
 };
-
-// --- PREREQUISITES ---
-
-export const getPrerequisites = async (req: Request, res: Response) => {
-    try {
-        // Here we could join to get names, but letting frontend match IDs to subjects list works too.
-        const prerequisites = await db.select().from(prerequisitesTable);
-        res.status(200).json(prerequisites);
-    } catch (error) {
-        console.error('Fetch prerequisites error:', error);
-        res.status(500).json({ message: 'Internal server error' });
-    }
-};
-
-export const addPrerequisite = async (req: Request, res: Response) => {
-    try {
-        const { subjectId, prerequisiteIds } = req.body;
-        
-        if (!subjectId || !Array.isArray(prerequisiteIds) || prerequisiteIds.length === 0) {
-            return res.status(400).json({ message: 'subjectId and prerequisiteIds (array) are required' });
-        }
-        
-        if (prerequisiteIds.includes(parseInt(subjectId as string))) {
-            return res.status(400).json({ message: 'A subject cannot be its own prerequisite' });
-        }
-
-        const existing = await db.select().from(prerequisitesTable)
-            .where(eq(prerequisitesTable.subjectId, parseInt(subjectId as string)));
-            
-        const existingIds = existing.map(p => p.prerequisiteId);
-
-        const newPrereqs = prerequisiteIds.filter(id => !existingIds.includes(id));
-        
-        if (newPrereqs.length > 0) {
-            const valuesToInsert = newPrereqs.map(pId => ({
-                subjectId: parseInt(subjectId as string),
-                prerequisiteId: pId
-            }));
-            await db.insert(prerequisitesTable).values(valuesToInsert);
-        }
-
-        res.status(201).json({ message: 'Prerequisites mapped successfully' });
-    } catch (error) {
-        console.error('Add prerequisite error:', error);
-        res.status(500).json({ message: 'Internal server error' });
-    }
-};
-
-export const removePrerequisite = async (req: Request, res: Response) => {
-    try {
-        const { id } = req.params;
-        await db.delete(prerequisitesTable).where(eq(prerequisitesTable.id, parseInt(id as string)));
-        res.status(200).json({ message: 'Prerequisite unmapped' });
-    } catch (error) {
-        console.error('Remove prerequisite error:', error);
-        res.status(500).json({ message: 'Internal server error' });
-    }
-};
-
 

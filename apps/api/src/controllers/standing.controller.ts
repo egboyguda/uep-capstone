@@ -1,7 +1,14 @@
 import { Request, Response } from 'express';
 import { db } from '../db';
-import { academicStandingsTable, gradesTable, studentsTable, subjectsTable, coursesTable, prospectusTable } from '../db/schema';
+import { academicStandingsTable, gradesTable, studentsTable, subjectsTable, coursesTable } from '../db/schema';
 import { eq, and, sql } from 'drizzle-orm';
+
+const prioritizeImplementation = (a: any, b: any) => {
+    const aImpl = (a?.name || '').toLowerCase().includes('implementation');
+    const bImpl = (b?.name || '').toLowerCase().includes('implementation');
+    if (aImpl === bImpl) return 0;
+    return aImpl ? -1 : 1;
+};
 
 // Calculate and fetch GPA & Standings for a specific student for a predefined semester/year
 export const getStudentStanding = async (req: Request, res: Response) => {
@@ -83,8 +90,6 @@ export const getStudentStanding = async (req: Request, res: Response) => {
 export const evaluateStanding = async (req: Request, res: Response) => {
     try {
         const { studentId, semester, academicYear, status, gpa } = req.body;
-        const evaluatedBy = req.user?.userId;
-
         if (!studentId || !semester || !academicYear || !status) {
             return res.status(400).json({ message: 'Missing required evaluation fields' });
         }
@@ -102,9 +107,7 @@ export const evaluateStanding = async (req: Request, res: Response) => {
             await db.update(academicStandingsTable)
                 .set({ 
                     status,
-                    gpa: gpa || existingStanding[0].gpa,
-                    evaluatedBy,
-                    evaluatedAt: new Date()
+                    gpa: gpa || existingStanding[0].gpa
                 })
                 .where(eq(academicStandingsTable.id, existingStanding[0].id));
         } else {
@@ -113,9 +116,7 @@ export const evaluateStanding = async (req: Request, res: Response) => {
                 semester: parseInt(semester),
                 academicYear,
                 status,
-                gpa: gpa || null,
-                evaluatedBy,
-                evaluatedAt: new Date()
+                gpa: gpa || null
             });
         }
 
@@ -186,8 +187,8 @@ export const getStudentProgress = async (req: Request, res: Response) => {
         const course = await db.select().from(coursesTable).where(eq(coursesTable.id, studentProfile[0].courseId));
         if (course.length === 0) return res.status(404).json({ message: 'Course not found.' });
 
-        const prospectusItems = await db.select().from(prospectusTable).where(eq(prospectusTable.programName, course[0].name));
-        const totalSubjects = prospectusItems.length;
+        const allSubjects = await db.select().from(subjectsTable).where(eq(subjectsTable.courseId, course[0].id));
+        const totalSubjects = allSubjects.length;
 
         const passedGrades = await db.select().from(gradesTable).where(
             and(
@@ -201,30 +202,13 @@ export const getStudentProgress = async (req: Request, res: Response) => {
         const passedSubjectsCount = passedSubjectIds.size;
         const remainingSubjectsCount = Math.max(0, totalSubjects - passedSubjectsCount);
 
-        // Get actual subject details
-        const allSubjects = await db.select().from(subjectsTable);
         const subjectMap = new Map(allSubjects.map(s => [s.id, s]));
-
-        // Get prerequisites
-        const allPrereqs = await db.select().from(require('../db/schema').prerequisitesTable);
-        const prereqMap = new Map<number, number[]>();
-        allPrereqs.forEach((p: any) => {
-            if (!prereqMap.has(p.subjectId)) prereqMap.set(p.subjectId, []);
-            prereqMap.get(p.subjectId)!.push(p.prerequisiteId);
-        });
-
-        const passedList = prospectusItems
-            .filter(p => passedSubjectIds.has(p.subjectId))
-            .map(p => subjectMap.get(p.subjectId));
+        const passedList = allSubjects.filter(s => passedSubjectIds.has(s.id)).sort(prioritizeImplementation);
             
-        const remainingList = prospectusItems
-            .filter(p => !passedSubjectIds.has(p.subjectId))
-            .map(p => {
-                const subj = subjectMap.get(p.subjectId);
-                const pIds = prereqMap.get(p.subjectId) || [];
-                const prereqDetails = pIds.map(id => subjectMap.get(id));
-                return { ...subj, prerequisites: prereqDetails.filter(Boolean) };
-            });
+        const remainingList = allSubjects
+            .filter(s => !passedSubjectIds.has(s.id))
+            .map(s => subjectMap.get(s.id))
+            .sort(prioritizeImplementation);
 
         return res.status(200).json({
             totalSubjects,

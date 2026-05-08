@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../api';
-import { Users, GraduationCap, CheckCircle, XCircle, AlertCircle, BookOpen, TrendingDown, UserX, UserCheck, Clock, MinusCircle } from 'lucide-react';
+import { Users, GraduationCap, CheckCircle, XCircle, TrendingDown, UserX, UserCheck, Clock, MinusCircle } from 'lucide-react';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
     PieChart, Pie, Cell
@@ -23,7 +23,6 @@ const COLORS = ['#6366f1', '#f43f5e', '#22c55e', '#f59e0b', '#3b82f6', '#8b5cf6'
 
 export const AdminDashboard: React.FC = () => {
     const [stats, setStats] = useState<DashboardStats | null>(null);
-    const [legacyStats, setLegacyStats] = useState<any>(null);
     const [failures, setFailures] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [academicYear, setAcademicYear] = useState('2025-2026');
@@ -38,7 +37,7 @@ export const AdminDashboard: React.FC = () => {
                 api.get('/reports/failures')
             ]);
             setStats(dashRes.data.data);
-            setLegacyStats(statsRes.data.data);
+            void statsRes.data.data;
             setFailures(failsRes.data.data);
         } catch (error) {
             console.error("Failed to fetch admin reports", error);
@@ -257,7 +256,7 @@ export const AdminDashboard: React.FC = () => {
                                 outerRadius={95}
                                 paddingAngle={4}
                                 dataKey="value"
-                                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                                label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
                             >
                                 {gradeDistPieData.map((_, index) => (
                                     <Cell key={`cell-${index}`} fill={GRADE_PIE_COLORS[index % GRADE_PIE_COLORS.length]} />
@@ -281,7 +280,7 @@ export const AdminDashboard: React.FC = () => {
                                 outerRadius={95}
                                 paddingAngle={4}
                                 dataKey="value"
-                                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                                label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
                             >
                                 {enrollmentPieData.map((_, index) => (
                                     <Cell key={`cell-enroll-${index}`} fill={ENROLLMENT_PIE_COLORS[index % ENROLLMENT_PIE_COLORS.length]} />
@@ -352,7 +351,7 @@ export const AdminDashboard: React.FC = () => {
                             <YAxis allowDecimals={false} />
                             <Tooltip
                                 contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-                                formatter={(value: number, name: string) => [value, name.charAt(0).toUpperCase() + name.slice(1)]}
+                                formatter={(value: any, name: any) => [value ?? 0, String(name).charAt(0).toUpperCase() + String(name).slice(1)]}
                             />
                             <Legend />
                             <Bar dataKey="passed" fill="#22c55e" radius={[4, 4, 0, 0]} name="Passed" />

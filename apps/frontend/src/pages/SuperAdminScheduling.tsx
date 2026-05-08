@@ -197,7 +197,7 @@ export const SuperAdminScheduling: React.FC = () => {
             setStudentSearchTerm('');
             setSelectedEnrollStudentId(null);
         } catch (err: any) {
-            setError(err.response?.data?.message || 'Failed to enroll student. Prerequisite check may have failed.');
+            setError(err.response?.data?.message || 'Failed to enroll student.');
         }
     };
 
@@ -376,7 +376,7 @@ export const SuperAdminScheduling: React.FC = () => {
                                         Enroll
                                     </button>
                                 </div>
-                                <p className="text-[10px] text-gray-400 mt-1">* Prerequisite blocks strictly apply. Server will reject enrollment if requirements are not met.</p>
+                                <p className="text-[10px] text-gray-400 mt-1">Enrollment will be validated before assignment.</p>
                             </div>
 
                             {/* Roster */}

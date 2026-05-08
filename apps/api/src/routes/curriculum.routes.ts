@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import { 
     getCourses, createCourse, updateCourse, deleteCourse,
-    getSubjects, createSubject, updateSubject, deleteSubject,
-    getPrerequisites, addPrerequisite, removePrerequisite
+    getSubjects, createSubject, updateSubject, deleteSubject
 } from '../controllers/curriculum.controller';
 
 const router = Router();
@@ -18,10 +17,5 @@ router.get('/subjects', getSubjects);
 router.post('/subjects', createSubject);
 router.put('/subjects/:id', updateSubject);
 router.delete('/subjects/:id', deleteSubject);
-
-// Prerequisites
-router.get('/prerequisites', getPrerequisites);
-router.post('/prerequisites', addPrerequisite);
-router.delete('/prerequisites/:id', removePrerequisite);
 
 export default router;

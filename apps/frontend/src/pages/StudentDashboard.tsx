@@ -32,19 +32,6 @@ export const StudentDashboard: React.FC = () => {
         fetchData();
     }, []);
 
-    const submitSelfAssessment = async () => {
-        try {
-            await api.post('/courses/self-assessments', {
-                courseId: 1,
-                assessmentScore: 85,
-                notes: 'Self assessed'
-            });
-            alert('Self assessment submitted successfully');
-        } catch (error) {
-            alert('Failed to submit self assessment');
-        }
-    };
-
     const totalCourses = grades.length;
     const completedCourses = grades.filter(g => g.status === 'approved').length;
     const pendingCourses = totalCourses - completedCourses;
@@ -236,34 +223,6 @@ export const StudentDashboard: React.FC = () => {
 
                 {/* Sidebar Content */}
                 <div className="space-y-6">
-                    {/* Self Assessment Card */}
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden relative group">
-                        <div className="absolute top-0 w-full h-1 bg-gradient-to-r from-blue-400 to-indigo-500"></div>
-                        <div className="p-6">
-                            <h2 className="text-xl font-bold text-gray-900 mb-2 flex items-center gap-2">
-                                <AlertCircle className="text-orange-500" size={20} />
-                                Self Assessment
-                            </h2>
-                            <p className="text-sm text-gray-500 mb-6 leading-relaxed">
-                                Self assessments help instructors gauge your understanding of the current modules. Regular submissions improve your tailored learning experience.
-                            </p>
-                            
-                            <div className="bg-blue-50 rounded-xl p-4 mb-6 border border-blue-100">
-                                <p className="text-xs font-bold text-blue-800 uppercase tracking-wider mb-1">Current Active Cycle</p>
-                                <p className="text-sm text-blue-900 font-medium">Midterm Evaluations</p>
-                                <p className="text-xs text-blue-600 mt-2">Closes in 5 Days</p>
-                            </div>
-
-                            <button
-                                onClick={submitSelfAssessment}
-                                className="w-full flex justify-center items-center gap-2 px-4 py-3 border border-transparent text-sm font-semibold rounded-xl text-white bg-indigo-600 hover:bg-indigo-700 shadow-md hover:shadow-lg transition-all active:scale-[0.98]"
-                            >
-                                Submit New Assessment
-                                <ChevronRight size={18} />
-                            </button>
-                        </div>
-                    </div>
-
                     {/* Announcements Placeholder */}
                     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
                         <h2 className="text-lg font-bold text-gray-900 mb-4">Announcements</h2>
@@ -274,7 +233,7 @@ export const StudentDashboard: React.FC = () => {
                             </div>
                             <div className="border-l-4 border-green-500 pl-4 py-1">
                                 <p className="text-sm font-medium text-gray-900">Enrollment Phase 2 Opens Next Week</p>
-                                <p className="text-xs text-gray-500 mt-1">Prepare your prospectus for academic advising coming Tuesday.</p>
+                                <p className="text-xs text-gray-500 mt-1">Prepare your enrollment requirements for academic advising coming Tuesday.</p>
                             </div>
                         </div>
                     </div>

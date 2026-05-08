@@ -1,8 +1,15 @@
 import { Request, Response } from 'express';
 import { db } from '../db';
-import { usersTable, studentsTable, coursesTable, prospectusTable, gradesTable } from '../db/schema';
+import { usersTable, studentsTable, coursesTable, gradesTable, subjectsTable } from '../db/schema';
 import { eq, and } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
+
+const prioritizeImplementation = (a: any, b: any) => {
+    const aImpl = (a?.name || '').toLowerCase().includes('implementation');
+    const bImpl = (b?.name || '').toLowerCase().includes('implementation');
+    if (aImpl === bImpl) return 0;
+    return aImpl ? -1 : 1;
+};
 
 // Get all users in the system
 export const getAllUsers = async (req: Request, res: Response) => {
@@ -58,8 +65,11 @@ export const getUserById = async (req: Request, res: Response) => {
                 userData.courseName = studentInfo[0].courseName;
 
                 try {
-                    const prospectusItems = await db.select().from(prospectusTable).where(eq(prospectusTable.programName, studentInfo[0].courseName!));
-                    const totalSubjects = prospectusItems.length;
+                    const courseIdResult = await db.select({ id: coursesTable.id }).from(coursesTable).where(eq(coursesTable.name, studentInfo[0].courseName!));
+                    const courseSubjects = courseIdResult.length > 0
+                        ? await db.select().from(subjectsTable).where(eq(subjectsTable.courseId, courseIdResult[0].id))
+                        : [];
+                    const totalSubjects = courseSubjects.length;
 
                     const passedGrades = await db.select().from(gradesTable).where(
                         and(
@@ -73,30 +83,13 @@ export const getUserById = async (req: Request, res: Response) => {
                     const passedSubjectsCount = passedSubjectIds.size;
                     const remainingSubjectsCount = Math.max(0, totalSubjects - passedSubjectsCount);
 
-                    // Get actual subject details
-                    const allSubjects = await db.select().from(require('../db/schema').subjectsTable);
-                    const subjectMap = new Map(allSubjects.map((s: any) => [s.id, s]));
-
-                    // Get prerequisites
-                    const allPrereqs = await db.select().from(require('../db/schema').prerequisitesTable);
-                    const prereqMap = new Map<number, number[]>();
-                    allPrereqs.forEach((p: any) => {
-                        if (!prereqMap.has(p.subjectId)) prereqMap.set(p.subjectId, []);
-                        prereqMap.get(p.subjectId)!.push(p.prerequisiteId);
-                    });
-
-                    const passedList = prospectusItems
-                        .filter(p => passedSubjectIds.has(p.subjectId))
-                        .map(p => subjectMap.get(p.subjectId));
+                    const passedList = courseSubjects
+                        .filter(s => passedSubjectIds.has(s.id))
+                        .sort(prioritizeImplementation);
                         
-                    const remainingList = prospectusItems
-                        .filter(p => !passedSubjectIds.has(p.subjectId))
-                        .map(p => {
-                            const subj = subjectMap.get(p.subjectId);
-                            const pIds = prereqMap.get(p.subjectId) || [];
-                            const prereqDetails = pIds.map(id => subjectMap.get(id));
-                            return { ...subj, prerequisites: prereqDetails.filter(Boolean) };
-                        });
+                    const remainingList = courseSubjects
+                        .filter(s => !passedSubjectIds.has(s.id))
+                        .sort(prioritizeImplementation);
 
                     userData.progress = {
                         totalSubjects,

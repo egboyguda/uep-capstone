@@ -1,9 +1,8 @@
 import { db } from './index';
 import { 
     usersTable, studentsTable, subjectsTable, coursesTable, 
-    rolesEnum, classesTable, studentClassesTable, gradesTable,
-    studentSubjectsTable, prerequisitesTable, prospectusTable,
-    selfAssessmentsTable, gradeChangeRequestsTable, academicStandingsTable
+    rolesEnum, studentClassesTable, gradesTable,
+    studentSubjectsTable, gradeChangeRequestsTable, academicStandingsTable
 } from './schema';
 import bcrypt from 'bcryptjs';
 import { eq, not, inArray } from 'drizzle-orm';
@@ -25,15 +24,11 @@ async function seed() {
     // Delete all records from tables in reverse dependency order
     console.log('Clearing existing data (except super admin)...');
     await db.delete(gradeChangeRequestsTable);
-    await db.delete(selfAssessmentsTable);
     await db.delete(gradesTable);
     // @ts-ignore
     if (db.delete(academicStandingsTable)) await db.delete(academicStandingsTable).catch(() => {});
     await db.delete(studentClassesTable);
-    await db.delete(classesTable);
     await db.delete(studentSubjectsTable);
-    await db.delete(prerequisitesTable);
-    await db.delete(prospectusTable);
     await db.delete(subjectsTable);
     await db.delete(studentsTable);
     await db.delete(coursesTable);
@@ -184,36 +179,38 @@ async function seed() {
     const csSubjects = allSubjects.filter(s => s.courseId === courseId1);
     const itSubjects = allSubjects.filter(s => s.courseId === courseId2);
 
-    // ========== 5. CREATE CLASSES ==========
-    console.log('Creating classes for subjects...');
-    const classesToInsert = [];
+    // ========== 5. CREATE CLASS TEMPLATES (template rows with studentId = NULL) ==========
+    console.log('Creating class template rows in student_classes...');
     const schedules = [
         'MWF 7:00AM-8:00AM', 'MWF 8:00AM-9:00AM', 'MWF 9:00AM-10:00AM', 'MWF 10:00AM-11:00AM',
         'TTh 7:30AM-9:00AM', 'TTh 9:00AM-10:30AM', 'TTh 1:00PM-2:30PM', 'TTh 3:00PM-4:30PM',
         'MWF 1:00PM-2:00PM', 'MWF 2:00PM-3:00PM'
     ];
+
+    // Build a map: subjectId -> class config for enrollment later
+    const classConfigMap: Record<number, { subjectId: number; instructorId: number; advisorId: number; sectionCode: string; room: string; schedule: string }> = {};
+
+    const classTemplatesToInsert = [];
     for (let i = 0; i < allSubjects.length; i++) {
-        classesToInsert.push({
+        const config = {
+            studentId: null as any,
             subjectId: allSubjects[i].id,
             instructorId: allFacultyUsers[i % allFacultyUsers.length].id,
             advisorId: allFacultyUsers[(i + 1) % allFacultyUsers.length].id,
             sectionCode: `SEC-${String(i + 1).padStart(2, '0')}`,
             room: `Room ${100 + (i % 20)}`,
             schedule: schedules[i % schedules.length]
-        });
+        };
+        classTemplatesToInsert.push(config);
+        classConfigMap[allSubjects[i].id] = config;
     }
-    await db.insert(classesTable).values(classesToInsert);
-    const allClasses = await db.select().from(classesTable);
+    await db.insert(studentClassesTable).values(classTemplatesToInsert);
 
     // ========== 6. ENROLL STUDENTS & RECORD GRADES ==========
-    // Realistic distribution:
-    //   ~55% passed, ~15% failed, ~15% INC, ~15% drop
-    // across 3 academic years × 2 semesters
-    // Some students will NOT be enrolled in the current semester (2025-2026 Sem 2)
     console.log('Enrolling students & recording grades across multiple semesters...');
     const allStudentProfiles = await db.select().from(studentsTable);
 
-    const enrollments: { studentId: number; classId: number }[] = [];
+    const enrollments: { studentId: number; subjectId: number; instructorId: number | null; advisorId: number | null; sectionCode: string; room: string | null; schedule: string | null }[] = [];
     const gradesResult: any[] = [];
     const studentSubjectResult: { studentId: number; subjectId: number; status: 'added' | 'removed' | 'force_added' }[] = [];
 
@@ -221,7 +218,7 @@ async function seed() {
     const semesters = [1, 2];
     const passGrades = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0];
 
-    // Track which student-class pairs have been enrolled to avoid duplicates
+    // Track which student-subject pairs have been enrolled to avoid duplicates
     const enrolledPairs = new Set<string>();
 
     for (let i = 0; i < allStudentProfiles.length; i++) {
@@ -229,38 +226,37 @@ async function seed() {
         const isBSCS = student.courseId === courseId1;
         const courseSubjects = isBSCS ? csSubjects : itSubjects;
 
-        // Determine if this student is "enrolled now" (current semester: 2025-2026 Sem 2)
-        // ~75% of students are enrolled in current semester, ~25% are NOT
         const isEnrolledCurrentSem = pseudoRandom() < 0.75;
 
-        // Each student takes subjects across multiple semesters
         for (const ay of academicYears) {
             for (const sem of semesters) {
-                // Skip current semester for students who are "not enrolled"
                 if (ay === '2025-2026' && sem === 2 && !isEnrolledCurrentSem) {
                     continue;
                 }
 
-                // Each student takes 3-5 subjects per semester
                 const numSubjects = 3 + Math.floor(pseudoRandom() * 3);
-                const semIndex = academicYears.indexOf(ay) * 2 + (sem - 1); // 0-5
+                const semIndex = academicYears.indexOf(ay) * 2 + (sem - 1);
 
                 for (let j = 0; j < numSubjects && j < courseSubjects.length; j++) {
-                    // Pick subjects based on semester progression
                     const subjectIndex = (semIndex * 2 + j + i) % courseSubjects.length;
                     const subject = courseSubjects[subjectIndex];
 
-                    // Find a class for this subject
-                    const matchingClass = allClasses.find(c => c.subjectId === subject.id);
-                    if (!matchingClass) continue;
+                    const classConfig = classConfigMap[subject.id];
+                    if (!classConfig) continue;
 
-                    const pairKey = `${student.id}-${matchingClass.id}`;
+                    const pairKey = `${student.id}-${subject.id}`;
                     if (enrolledPairs.has(pairKey)) continue;
                     enrolledPairs.add(pairKey);
 
+                    // Enrollment row: copy class config + set studentId
                     enrollments.push({
                         studentId: student.id,
-                        classId: matchingClass.id
+                        subjectId: classConfig.subjectId,
+                        instructorId: classConfig.instructorId,
+                        advisorId: classConfig.advisorId,
+                        sectionCode: classConfig.sectionCode,
+                        room: classConfig.room,
+                        schedule: classConfig.schedule
                     });
 
                     studentSubjectResult.push({
@@ -273,8 +269,6 @@ async function seed() {
                     const roll = pseudoRandom();
                     let remarksStatus: 'passed' | 'failed' | 'inc' | 'drop';
                     let gradeAverage: number;
-
-                    // Current semester grades are mostly still pending (submitted but not approved)
                     const isCurrentSem = ay === '2025-2026' && sem === 2;
 
                     if (roll < 0.55) {
@@ -294,7 +288,7 @@ async function seed() {
                     gradesResult.push({
                         studentId: student.id,
                         subjectId: subject.id,
-                        instructorId: matchingClass.instructorId!,
+                        instructorId: classConfig.instructorId!,
                         prelimGrade: remarksStatus === 'inc' || remarksStatus === 'drop'
                             ? (remarksStatus === 'inc' ? 'INC' : 'DRP')
                             : gradeAverage.toFixed(2),
@@ -335,30 +329,7 @@ async function seed() {
         await db.insert(gradesTable).values(gradesResult.slice(i, i + 500));
     }
 
-    // ========== 7. PROSPECTUS ==========
-    console.log('Seeding prospectus...');
-    const prospectusData = allSubjects.map(subj => ({
-        programName: subj.courseId === courseId1 ? 'BS Computer Science' : 'BS Information Technology',
-        subjectId: subj.id
-    }));
-    await db.insert(prospectusTable).values(prospectusData);
-
-    // ========== 8. PREREQUISITES ==========
-    console.log('Seeding prerequisites...');
-    const preReqsToInsert = [];
-    // CS: 102 requires 101, 103 requires 102, 201 requires 103, etc.
-    for (let i = 1; i < csSubjects.length && i < 6; i++) {
-        preReqsToInsert.push({ subjectId: csSubjects[i].id, prerequisiteId: csSubjects[i - 1].id });
-    }
-    // IT: 102 requires 101, 103 requires 102, etc.
-    for (let i = 1; i < itSubjects.length && i < 6; i++) {
-        preReqsToInsert.push({ subjectId: itSubjects[i].id, prerequisiteId: itSubjects[i - 1].id });
-    }
-    if (preReqsToInsert.length > 0) {
-        await db.insert(prerequisitesTable).values(preReqsToInsert);
-    }
-
-    // ========== 9. ACADEMIC STANDINGS ==========
+    // ========== 7. ACADEMIC STANDINGS ==========
     console.log('Seeding academic standings...');
     const standingsToInsert = [];
     for (const student of allStudentProfiles) {
@@ -397,9 +368,7 @@ async function seed() {
     }
     // Insert standings in batches
     for (let i = 0; i < standingsToInsert.length; i += 500) {
-        await db.insert(academicStandingsTable).values(
-            standingsToInsert.slice(i, i + 500).map(s => ({ ...s, evaluatedBy: undefined }))
-        );
+        await db.insert(academicStandingsTable).values(standingsToInsert.slice(i, i + 500));
     }
 
     // ========== SUMMARY ==========
@@ -407,7 +376,7 @@ async function seed() {
     console.log('=== SEED SUMMARY ===');
     console.log(`Students: ${allStudentProfiles.length}`);
     console.log(`Subjects: ${allSubjects.length} (${csSubjects.length} CS + ${itSubjects.length} IT)`);
-    console.log(`Classes: ${allClasses.length}`);
+    console.log(`Class templates: ${classTemplatesToInsert.length}`);
     console.log(`Grade records: ${gradesResult.length}`);
     console.log(`Enrollments: ${enrollments.length}`);
     console.log(`Academic standings: ${standingsToInsert.length}`);

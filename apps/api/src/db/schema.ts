@@ -73,21 +73,6 @@ export const academicStandingsTable = mysqlTable("academic_standings", {
     academicYear: varchar("academic_year", { length: 20 }).notNull(),
     gpa: varchar("gpa", { length: 10 }),
     status: mysqlEnum('status', ['passed', 'failed', 'inc', 'drop', 'pending']).default('pending'),
-    evaluatedAt: timestamp("evaluated_at"),
-    evaluatedBy: int("evaluated_by").references(() => usersTable.id),
-});
-
-export const prospectusTable = mysqlTable("prospectus", {
-    id: int("id").primaryKey().autoincrement(),
-    programName: varchar("program_name", { length: 255 }).notNull(),
-    subjectId: int("subject_id").notNull().references(() => subjectsTable.id),
-});
-
-export const selfAssessmentsTable = mysqlTable("self_assessments", {
-    id: int("id").primaryKey().autoincrement(),
-    studentId: int("student_id").notNull().references(() => studentsTable.id),
-    remarks: varchar("remarks", { length: 1024 }),
-    createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const gradeChangeRequestsTable = mysqlTable("grade_change_requests", {
@@ -100,25 +85,14 @@ export const gradeChangeRequestsTable = mysqlTable("grade_change_requests", {
     resolvedAt: timestamp("resolved_at"),
 });
 
-export const prerequisitesTable = mysqlTable("prerequisites", {
-    id: int("id").primaryKey().autoincrement(),
-    subjectId: int("subject_id").notNull().references(() => subjectsTable.id),
-    prerequisiteId: int("prerequisite_id").notNull().references(() => subjectsTable.id),
-});
-
-export const classesTable = mysqlTable("classes", {
-    id: int("id").primaryKey().autoincrement(),
-    subjectId: int("subject_id").notNull().references(() => subjectsTable.id),
-    instructorId: int("instructor_id").references(() => usersTable.id), // Made nullable so a class can be created first
-    advisorId: int("advisor_id").references(() => usersTable.id), // Faculty acting as the class advisor
-    sectionCode: varchar("section_code", { length: 50 }).notNull(),
-    room: varchar("room", { length: 100 }),
-    schedule: varchar("schedule", { length: 255 }), // e.g. "MWF 9:00AM-10:00AM"
-});
-
 export const studentClassesTable = mysqlTable("student_classes", {
     id: int("id").primaryKey().autoincrement(),
-    studentId: int("student_id").notNull().references(() => studentsTable.id),
-    classId: int("class_id").notNull().references(() => classesTable.id),
+    studentId: int("student_id").references(() => studentsTable.id), // Nullable: NULL = class template row, non-null = student enrollment
+    subjectId: int("subject_id").notNull().references(() => subjectsTable.id),
+    instructorId: int("instructor_id").references(() => usersTable.id),
+    advisorId: int("advisor_id").references(() => usersTable.id),
+    sectionCode: varchar("section_code", { length: 50 }).notNull(),
+    room: varchar("room", { length: 100 }),
+    schedule: varchar("schedule", { length: 255 }),
     enrolledAt: timestamp("enrolled_at").defaultNow(),
 });

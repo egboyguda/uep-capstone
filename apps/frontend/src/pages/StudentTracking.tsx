@@ -130,16 +130,6 @@ export const StudentTracking: React.FC = () => {
                                 <div key={idx} className="p-3 bg-gray-50 rounded-xl border border-gray-100 flex flex-col">
                                     <span className="font-bold text-gray-900">{subject.courseCode}</span>
                                     <span className="text-sm text-gray-500">{subject.name}</span>
-                                    {subject.prerequisites && subject.prerequisites.length > 0 && (
-                                        <div className="mt-2 pt-2 border-t border-gray-200 flex flex-wrap gap-1 items-center">
-                                            <span className="text-[10px] font-bold text-orange-600 uppercase">Requires:</span>
-                                            {subject.prerequisites.map((pReq: any, i: number) => (
-                                                <span key={i} className="text-[10px] font-medium bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded">
-                                                    {pReq.courseCode}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    )}
                                 </div>
                             ))
                         ) : (

@@ -1,6 +1,6 @@
 import { db } from './index';
-import { usersTable, studentsTable, subjectsTable, classesTable, studentClassesTable } from './schema';
-import { eq } from 'drizzle-orm';
+import { usersTable, studentsTable, subjectsTable, studentClassesTable } from './schema';
+import { eq, and, isNull } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
 
 async function seedScheduling() {
@@ -43,10 +43,11 @@ async function seedScheduling() {
 
         const [profSmithId, profJohnsonId] = instructorIds;
 
-        // 3. Create Dummy Classes
+        // 3. Create Class Templates (studentId = NULL) directly in student_classes
         const classesToSeed = [
             {
-                subjectId: subjects[0].id, // 1st Subject Code
+                studentId: null as any,
+                subjectId: subjects[0].id,
                 instructorId: profSmithId,
                 advisorId: profJohnsonId,
                 sectionCode: 'BSCS-1A',
@@ -54,7 +55,8 @@ async function seedScheduling() {
                 schedule: 'MWF 9:00AM-10:00AM'
             },
             {
-                subjectId: subjects[1].id, // 2nd Subject Code
+                studentId: null as any,
+                subjectId: subjects[1].id,
                 instructorId: profJohnsonId,
                 advisorId: profSmithId,
                 sectionCode: 'BSIT-1A',
@@ -63,34 +65,42 @@ async function seedScheduling() {
             }
         ];
 
-        let classIds: number[] = [];
+        let templateIds: number[] = [];
         for (const cls of classesToSeed) {
-            // Check existing class by section code to prevent duplicates on re-seed
-            const existing = await db.select().from(classesTable).where(eq(classesTable.sectionCode, cls.sectionCode));
+            // Check existing template by section code to prevent duplicates on re-seed
+            const existing = await db.select().from(studentClassesTable).where(
+                and(
+                    eq(studentClassesTable.sectionCode, cls.sectionCode),
+                    isNull(studentClassesTable.studentId)
+                )
+            );
             if(existing.length === 0) {
-                console.log(`Creating Class Section: ${cls.sectionCode}`);
-                const insertRes = await db.insert(classesTable).values(cls);
-                classIds.push(insertRes[0].insertId);
+                console.log(`Creating Class Section Template: ${cls.sectionCode}`);
+                const insertRes = await db.insert(studentClassesTable).values(cls);
+                templateIds.push(insertRes[0].insertId);
             } else {
-                classIds.push(existing[0].id);
+                templateIds.push(existing[0].id);
             }
         }
 
         // 4. Enroll Dummy Students into the generated classes
-        // Randomly assign the first 2 dummy students to class 1, etc.
-        const [class1Id, class2Id] = classIds;
+        const [template1Id, template2Id] = templateIds;
         
         if (students.length >= 2) {
             const enrollmentsToSeed = [
-                { studentId: students[0].id, classId: class1Id }, // e.g. Juan -> BSCS
-                { studentId: students[1].id, classId: class2Id }, // e.g. Maria -> BSIT
+                { ...classesToSeed[0], studentId: students[0].id },
+                { ...classesToSeed[1], studentId: students[1].id },
             ];
 
             for (const enr of enrollmentsToSeed) {
-                const existing = await db.select().from(studentClassesTable).where(eq(studentClassesTable.studentId, enr.studentId));
-                // Only seed if they're not fully tangled in other classes for simplicity
+                const existing = await db.select().from(studentClassesTable).where(
+                    and(
+                        eq(studentClassesTable.studentId, enr.studentId),
+                        eq(studentClassesTable.sectionCode, enr.sectionCode)
+                    )
+                );
                 if(existing.length === 0) {
-                     console.log(`Enrolling Student ID ${enr.studentId} into Class ${enr.classId}`);
+                     console.log(`Enrolling Student ID ${enr.studentId} into Section ${enr.sectionCode}`);
                      await db.insert(studentClassesTable).values(enr);
                 }
             }

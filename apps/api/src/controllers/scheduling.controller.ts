@@ -1,29 +1,32 @@
 import { Request, Response } from 'express';
 import { db } from '../db';
-import { classesTable, studentClassesTable, subjectsTable, usersTable, studentsTable, prerequisitesTable, gradesTable } from '../db/schema';
-import { eq, or, and } from 'drizzle-orm';
+import { studentClassesTable, subjectsTable, usersTable, studentsTable } from '../db/schema';
+import { eq, and, isNull, isNotNull } from 'drizzle-orm';
 
 // ---------------------------------------------------------
 // 1. CLASS MANAGEMENT (CRUD)
+// Template rows have studentId = NULL
 // ---------------------------------------------------------
 
 export const getClasses = async (req: Request, res: Response) => {
     try {
+        // Get only template rows (studentId IS NULL) = class definitions
         const classes = await db.select({
-            id: classesTable.id,
-            subjectId: classesTable.subjectId,
+            id: studentClassesTable.id,
+            subjectId: studentClassesTable.subjectId,
             subjectName: subjectsTable.name,
             subjectCode: subjectsTable.courseCode,
-            instructorId: classesTable.instructorId,
+            instructorId: studentClassesTable.instructorId,
             instructorName: usersTable.username,
-            advisorId: classesTable.advisorId,
-            sectionCode: classesTable.sectionCode,
-            room: classesTable.room,
-            schedule: classesTable.schedule,
+            advisorId: studentClassesTable.advisorId,
+            sectionCode: studentClassesTable.sectionCode,
+            room: studentClassesTable.room,
+            schedule: studentClassesTable.schedule,
         })
-        .from(classesTable)
-        .leftJoin(subjectsTable, eq(classesTable.subjectId, subjectsTable.id))
-        .leftJoin(usersTable, eq(classesTable.instructorId, usersTable.id));
+        .from(studentClassesTable)
+        .leftJoin(subjectsTable, eq(studentClassesTable.subjectId, subjectsTable.id))
+        .leftJoin(usersTable, eq(studentClassesTable.instructorId, usersTable.id))
+        .where(isNull(studentClassesTable.studentId));
 
         // We fetch advisor names in a separate map to avoid complex multiple joins on the same usersTable
         const advisors = await db.select({ id: usersTable.id, username: usersTable.username }).from(usersTable);
@@ -49,7 +52,9 @@ export const createClass = async (req: Request, res: Response) => {
             return res.status(400).json({ message: 'Subject and Section Code are required' });
         }
 
-        await db.insert(classesTable).values({
+        // Insert a template row (studentId = null)
+        await db.insert(studentClassesTable).values({
+            studentId: null,
             subjectId: parseInt(subjectId),
             instructorId: instructorId ? parseInt(instructorId) : null,
             advisorId: advisorId ? parseInt(advisorId) : null,
@@ -70,14 +75,32 @@ export const updateClass = async (req: Request, res: Response) => {
         const { id } = req.params;
         const { subjectId, instructorId, advisorId, sectionCode, room, schedule } = req.body;
 
-        await db.update(classesTable).set({
-            subjectId: subjectId ? parseInt(subjectId) : undefined,
+        // First get the template row to find its sectionCode for updating enrollment rows too
+        const templateRow = await db.select().from(studentClassesTable).where(eq(studentClassesTable.id, parseInt(id as string)));
+        if (templateRow.length === 0) {
+            return res.status(404).json({ message: 'Class not found' });
+        }
+        const oldSectionCode = templateRow[0].sectionCode;
+
+        const updateData: any = {
             instructorId: instructorId ? parseInt(instructorId) : null,
             advisorId: advisorId ? parseInt(advisorId) : null,
             sectionCode,
             room,
             schedule
-        }).where(eq(classesTable.id, parseInt(id as string)));
+        };
+        if (subjectId) updateData.subjectId = parseInt(subjectId);
+
+        // Update the template row
+        await db.update(studentClassesTable).set(updateData)
+            .where(eq(studentClassesTable.id, parseInt(id as string)));
+
+        // Also update all enrollment rows that share the old sectionCode
+        await db.update(studentClassesTable).set(updateData)
+            .where(and(
+                eq(studentClassesTable.sectionCode, oldSectionCode),
+                isNotNull(studentClassesTable.studentId)
+            ));
 
         return res.status(200).json({ message: 'Class updated successfully' });
     } catch (error) {
@@ -91,9 +114,14 @@ export const deleteClass = async (req: Request, res: Response) => {
         const { id } = req.params;
         const classId = parseInt(id as string);
 
-        // Remove all students enrolled in this class first to prevent FK constraint errors
-        await db.delete(studentClassesTable).where(eq(studentClassesTable.classId, classId));
-        await db.delete(classesTable).where(eq(classesTable.id, classId));
+        // Get the template row to find sectionCode
+        const templateRow = await db.select().from(studentClassesTable).where(eq(studentClassesTable.id, classId));
+        if (templateRow.length === 0) {
+            return res.status(404).json({ message: 'Class not found' });
+        }
+
+        // Delete ALL rows with this sectionCode (template + enrollments)
+        await db.delete(studentClassesTable).where(eq(studentClassesTable.sectionCode, templateRow[0].sectionCode));
 
         return res.status(200).json({ message: 'Class deleted successfully' });
     } catch (error) {
@@ -103,13 +131,20 @@ export const deleteClass = async (req: Request, res: Response) => {
 };
 
 // ---------------------------------------------------------
-// 2. STUDENT ENROLLMENT & PREREQUISITE VALIDATION
+// 2. STUDENT ENROLLMENT
 // ---------------------------------------------------------
 
 export const getClassStudents = async (req: Request, res: Response) => {
     try {
         const { classId } = req.params;
 
+        // First find the template row to get its sectionCode
+        const templateRow = await db.select().from(studentClassesTable).where(eq(studentClassesTable.id, parseInt(classId as string)));
+        if (templateRow.length === 0) {
+            return res.status(200).json([]);
+        }
+
+        // Get all enrollment rows (studentId IS NOT NULL) with matching sectionCode
         const students = await db.select({
             enrollmentId: studentClassesTable.id,
             studentId: studentsTable.id,
@@ -120,7 +155,10 @@ export const getClassStudents = async (req: Request, res: Response) => {
         })
         .from(studentClassesTable)
         .innerJoin(studentsTable, eq(studentClassesTable.studentId, studentsTable.id))
-        .where(eq(studentClassesTable.classId, parseInt(classId as string)));
+        .where(and(
+            eq(studentClassesTable.sectionCode, templateRow[0].sectionCode),
+            isNotNull(studentClassesTable.studentId)
+        ));
 
         return res.status(200).json(students);
     } catch (error) {
@@ -140,46 +178,24 @@ export const assignStudentToClass = async (req: Request, res: Response) => {
         const parsedClassId = parseInt(classId);
         const parsedStudentId = parseInt(studentId);
 
-        // 1. Fetch Class to determine the Target Subject
-        const targetClass = await db.select().from(classesTable).where(eq(classesTable.id, parsedClassId));
-        if (targetClass.length === 0) return res.status(404).json({ message: 'Class not found' });
-        const targetSubjectId = targetClass[0].subjectId;
+        // Get the template row to copy class config from
+        const templateRow = await db.select().from(studentClassesTable).where(
+            and(
+                eq(studentClassesTable.id, parsedClassId),
+                isNull(studentClassesTable.studentId)
+            )
+        );
 
-        // 2. Fetch Prerequisites for the Target Subject
-        const prerequisites = await db.select().from(prerequisitesTable).where(eq(prerequisitesTable.subjectId, targetSubjectId));
-
-        // 3. Evaluate Prerequisites against Grades
-        if (prerequisites.length > 0) {
-            // Find all APPROVED grades for this student
-            const studentGrades = await db.select().from(gradesTable).where(
-                and(
-                    eq(gradesTable.studentId, parsedStudentId),
-                    eq(gradesTable.status, 'approved')
-                )
-            );
-
-            for (const prereq of prerequisites) {
-                // Check if the student has a passing grade for this specific prerequisite
-                const gradeEntry = studentGrades.find(g => g.subjectId === prereq.prerequisiteId);
-
-                // Assuming passing grades are numerical 1.0 to 3.0, and 5.0 is failing. INC / DRP are also failing.
-                // We will do a generic check: Grade must exist and must not be 5.0, INC, or DRP.
-                if (!gradeEntry) {
-                    return res.status(403).json({ message: 'Enrollment Rejected: Student has not taken a required prerequisite.' });
-                }
-
-                const val = parseFloat(gradeEntry.finalCalculatedGrade || '5.0');
-                if (isNaN(val) || val > 3.0) { // Fails numeric grades > 3.0 (e.g. 5.0) and non-numeric like 'INC' / 'DRP'
-                    return res.status(403).json({ message: `Enrollment Rejected: Student failed or has incomplete grade in a prerequisite subject.` });
-                }
-            }
+        if (templateRow.length === 0) {
+            return res.status(404).json({ message: 'Class not found' });
         }
 
-        // 4. Enroll Student if Validation Passes
+        const classConfig = templateRow[0];
+
         // Check if already enrolled to prevent duplicates
         const existing = await db.select().from(studentClassesTable).where(
             and(
-                eq(studentClassesTable.classId, parsedClassId),
+                eq(studentClassesTable.sectionCode, classConfig.sectionCode),
                 eq(studentClassesTable.studentId, parsedStudentId)
             )
         );
@@ -188,9 +204,15 @@ export const assignStudentToClass = async (req: Request, res: Response) => {
             return res.status(400).json({ message: 'Student is already enrolled in this class' });
         }
 
+        // Copy class config into a new enrollment row with the student's ID
         await db.insert(studentClassesTable).values({
-            classId: parsedClassId,
-            studentId: parsedStudentId
+            studentId: parsedStudentId,
+            subjectId: classConfig.subjectId,
+            instructorId: classConfig.instructorId,
+            advisorId: classConfig.advisorId,
+            sectionCode: classConfig.sectionCode,
+            room: classConfig.room,
+            schedule: classConfig.schedule
         });
 
         return res.status(201).json({ message: 'Student successfully enrolled in class' });

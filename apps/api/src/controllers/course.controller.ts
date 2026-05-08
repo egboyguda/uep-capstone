@@ -1,19 +1,7 @@
 import { Request, Response } from 'express';
 import { db } from '../db';
-import { prospectusTable, studentSubjectsTable, subjectsTable, selfAssessmentsTable, studentsTable, coursesTable, classesTable, studentClassesTable } from '../db/schema';
-import { eq, and, sql } from 'drizzle-orm';
-
-// FREQ 6: Registrar manage course prospectus
-export const addProspectus = async (req: Request, res: Response) => {
-    try {
-        const { programName, subjectId } = req.body;
-        await db.insert(prospectusTable).values({ programName, subjectId });
-        return res.status(201).json({ message: 'Prospectus item added successfully' });
-    } catch (error) {
-        console.error('Error adding to prospectus:', error);
-        return res.status(500).json({ message: 'Internal server error' });
-    }
-};
+import { studentSubjectsTable, subjectsTable, studentsTable, coursesTable, studentClassesTable } from '../db/schema';
+import { eq, and, sql, isNotNull } from 'drizzle-orm';
 
 // Fetch all subjects for dropdowns
 export const getAllSubjects = async (req: Request, res: Response) => {
@@ -70,30 +58,12 @@ export const manageProposedSubject = async (req: Request, res: Response) => {
     }
 };
 
-// FREQ 9: Students submitting self-assessments
-export const submitSelfAssessment = async (req: Request, res: Response) => {
-    try {
-        const studentId = req.user?.studentId;
-        const { remarks } = req.body;
-
-        if (!studentId) {
-            return res.status(400).json({ message: 'Student ID missing from request' });
-        }
-
-        await db.insert(selfAssessmentsTable).values({ studentId, remarks });
-
-        return res.status(201).json({ message: 'Self-assessment submitted successfully' });
-    } catch (error) {
-        console.error('Error submitting self-assessment:', error);
-        return res.status(500).json({ message: 'Internal server error' });
-    }
-};
-
 // Module 6: Instructors fetching students in their assigned classes
 export const getMyStudents = async (req: Request, res: Response) => {
     try {
         const instructorId = req.user?.userId;
 
+        // Query studentClassesTable directly — no more classesTable join
         const students = await db.select({
             studentId: studentsTable.id,
             studentNumber: studentsTable.studentNumber,
@@ -105,11 +75,13 @@ export const getMyStudents = async (req: Request, res: Response) => {
             status: sql`'enrolled'`
         })
             .from(studentClassesTable)
-            .innerJoin(classesTable, eq(studentClassesTable.classId, classesTable.id))
-            .innerJoin(subjectsTable, eq(classesTable.subjectId, subjectsTable.id))
+            .innerJoin(subjectsTable, eq(studentClassesTable.subjectId, subjectsTable.id))
             .innerJoin(studentsTable, eq(studentClassesTable.studentId, studentsTable.id))
             .leftJoin(coursesTable, eq(studentsTable.courseId, coursesTable.id))
-            .where(eq(classesTable.instructorId, instructorId as number));
+            .where(and(
+                eq(studentClassesTable.instructorId, instructorId as number),
+                isNotNull(studentClassesTable.studentId)
+            ));
 
         return res.status(200).json(students);
     } catch (error) {
@@ -143,18 +115,22 @@ export const getInstructorStats = async (req: Request, res: Response) => {
     try {
         const instructorId = req.user?.userId;
         
-        const classesResult = await db.select({ subjectId: classesTable.subjectId })
-            .from(classesTable)
-            .where(eq(classesTable.instructorId, instructorId as number));
+        // Query studentClassesTable directly for subjects taught
+        const subjectsResult = await db.select({ subjectId: studentClassesTable.subjectId })
+            .from(studentClassesTable)
+            .where(eq(studentClassesTable.instructorId, instructorId as number));
             
-        const uniqueSubjects = new Set(classesResult.map(c => c.subjectId));
+        const uniqueSubjects = new Set(subjectsResult.map(c => c.subjectId));
 
+        // Count unique students enrolled in instructor's classes
         const myStudents = await db.select({
                 studentId: studentClassesTable.studentId,
             })
             .from(studentClassesTable)
-            .innerJoin(classesTable, eq(studentClassesTable.classId, classesTable.id))
-            .where(eq(classesTable.instructorId, instructorId as number));
+            .where(and(
+                eq(studentClassesTable.instructorId, instructorId as number),
+                isNotNull(studentClassesTable.studentId)
+            ));
         
         const uniqueStudents = new Set(myStudents.map(s => s.studentId));
 

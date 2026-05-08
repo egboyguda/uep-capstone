@@ -29,6 +29,13 @@
       "when": 1773730299223,
       "tag": "0003_true_puff_adder",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1775658347462,
+      "tag": "0004_drop_removed_entities",
+      "breakpoints": true
     }
   ]
 }
