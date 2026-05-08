@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+*.log
+error.json
+error.txt
+ts_errors.txt
+test-output.txt
+seed-error.log
+drizzle-error.log
+output.json
